@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Local configs & runtime outputs
+configs/pipeline.yaml
+runs/
+outputs/
+work/
+logs/
+*.log
+
+# Model weights & large binaries (hosted via GitHub Releases / external upstreams)
+weights/
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.safetensors
+*.tar
+*.tar.gz
+*.zip
+
+# Medical imaging & clinical / tabular datasets (NEVER commit)
+*.svs
+*.mrxs
+*.ndpi
+*.tiff
+*.tif
+*.scn
+*.bif
+*.h5
+*.hdf5
+*.xlsx
+*.xls
+*.geojson
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
+*.bak*

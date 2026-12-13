@@ -1,0 +1,19 @@
+# Example configuration for ICC-TLS-Cascade end-to-end WSI inference.
+# Copy to `configs/pipeline.yaml` and fill in your local environment & asset paths.
+# Precedence: CLI arguments > --config YAML > environment variables > repo defaults.
+
+# Conda / Python executables for the three isolated environments
+tls_python: "/path/to/conda/envs/TLS/bin/python"
+grandqc_python: "/path/to/conda/envs/grandqc/bin/python"
+tumour_python: "/path/to/conda/envs/tumour/bin/python"
+
+# External tool directories & third-party weights (download from official upstreams)
+grandqc_dir: "/path/to/GrandQC/01_WSI_inference_OPENSLIDE_QC"
+grandqc_encoder_cache: ""   # Optional offline torch hub cache dir for tf_efficientnet_b0
+virchow_ckpt: "/path/to/Virchow2/pytorch_model.bin"
+tumour_repo: "/path/to/automatic-tumour-segmentation-in-WSIs"
+tumour_weights: "/path/to/tumour_weights/primary-model-500000.tar"
+
+# ICC-TLS-Cascade released checkpoints (downloaded via scripts/download_weights.sh)
+stage1_ckpt: "weights/stage1_mpp1_best_model.pth"
+stage2_dir: "weights/stage2_deploy"

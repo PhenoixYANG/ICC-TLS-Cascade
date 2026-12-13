@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+title: "ICC-TLS-Cascade: Two-Stage Cascaded Automatic Detection and Maturity Grading of Tertiary Lymphoid Structures in Intrahepatic Cholangiocarcinoma WSIs"
+message: "If you use this codebase or pretrained weights in your research, please cite this repository and the associated manuscript."
+type: software
+license: MIT
+repository-code: "https://github.com/PhenoixYANG/ICC-TLS-Cascade"
+keywords:
+  - computational pathology
+  - whole-slide imaging
+  - tertiary lymphoid structures
+  - intrahepatic cholangiocarcinoma
+  - graph neural networks
+  - Virchow2
