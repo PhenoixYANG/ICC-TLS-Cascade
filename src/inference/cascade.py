@@ -217,7 +217,7 @@ def build_regions_by_ratio(
 # ================= Stage-2 =================
 
 def spec92_thr(y, s) -> float:
-    """Strategy B threshold: maximum recall subject to specificity >= 0.92."""
+    """Select the score threshold maximizing recall subject to specificity >= 0.92."""
     best_rec, best_thr = -1.0, 0.5
     for t in np.unique(np.concatenate([[0.0], s, [1.0001]])):
         p = (s >= t).astype(int)
@@ -281,7 +281,7 @@ class Stage2Deploy:
 
 
 class Stage2Ensemble:
-    """Nested 5x4 CV ensemble (recomputes Strategy B thresholds from inner validation predictions)."""
+    """Nested 5x4 CV ensemble (recomputes spec >= 0.92 thresholds from inner validation predictions)."""
 
     def __init__(self, run_dir: Path | str, device, outer=None):
         run_dir = Path(run_dir)

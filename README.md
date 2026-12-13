@@ -8,16 +8,7 @@ English | [简体中文](README_zh.md)
 
 ## Overview
 
-`ICC-TLS-Cascade` is a coarse-to-fine, dual-resolution computational pathology pipeline designed to automatically detect candidate Tertiary Lymphoid Structures (TLS), distinguish mature germinal-center-containing **TLS-3** from **TLS-1/2**, assign **intra-tumoral vs. extra-tumoral** spatial compartments, and produce QuPath-compatible GeoJSON contours from H&E-stained whole-slide images (`.svs`, `.mrxs`, `.ndpi`).
-
-### Key Design Highlights
-
-1. **Frozen Pathology Foundation Backbone (`Virchow2`)**: All `224 × 224 px` patches are encoded once into `2560-D` representations (`class_token` 1280-D concatenated with mean of 256 `patch_tokens` 1280-D), preventing small-cohort overfitting while keeping downstream networks lightweight.
-2. **Stage-1 Whole-Slide TLS Localization (`1.0 µm/px`, `224 × 224 µm/patch`)**: A Transformer + GraphSAGE spatial graph model (`~8.3M` params) jointly predicts patch-level TLS probability $p$ and TLS area ratio $\hat{r}$. Candidate regions are constructed via `p >= 0.5`, a `5 × 5` isolated-positive filter, and core-expansion (`rhat >= 0.3` 8-connected cores expanded via multi-source BFS to `rhat >= 0.05` neighbors).
-3. **Stage-2 High-Resolution Maturity Grading (`0.5 µm/px`, `112 × 112 µm/patch`)**: Each candidate region's physical footprint (`±112 µm`) is mapped onto `0.5 µm/px` patches and scored by a 4-fold lightweight Transformer + GraphSAGE ensemble (`~1.62M` params/model) with Top-$k$ MIL pooling. Each fold is binarized at its own frozen validation threshold (maximum recall subject to region-level specificity $\ge 0.92$), and regions receiving $\ge 2/4$ votes are called **TLS-3**.
-4. **Spatial Compartment Attribution & QuPath Export**: Integrates an external `5 µm/px` tumour segmentation mask to compute `tumour_fraction` per candidate region (`>= 0.5` = intra-tumoral) and exports level-0 pixel GeoJSON contours (`regions.geojson`, `tumour.geojson`) plus overlays.
-
-For full mathematical and algorithmic details, see [Methodology &amp; Workflow (Chinese)](docs/methodology_zh.md).
+`ICC-TLS-Cascade` provides training and end-to-end inference code for two-stage Tertiary Lymphoid Structure (TLS) detection, maturity grading (TLS-1/2 vs. TLS-3), intra-/extra-tumoral spatial attribution, and QuPath-compatible GeoJSON export on H&E-stained whole-slide images (`.svs`, `.mrxs`, `.ndpi`).
 
 ---
 
@@ -49,20 +40,16 @@ ICC-TLS-Cascade/
 │       ├── cascade.py                     # Stage-1/2 cascade core & precomputed-pack batch CLI
 │       ├── run_pipeline.py                # Full 8-step single-WSI end-to-end driver
 │       ├── export_geojson.py              # Level-0 QuPath GeoJSON & outline overlay exporter
-│       └── apply_wsi_threshold.py         # WSI-level TLS presence post-processing rule
-├── scripts/
-│   └── download_weights.sh                # Download & verify released Stage-1/2 checkpoints
+│       └── apply_wsi_threshold.py         # WSI-level TLS classification post-processing
 └── docs/
-    ├── installation_and_deployment.md     # Environment & external tool setup guide
-    ├── methodology_zh.md                  # Detailed algorithm specification & Appendix A
-    └── figures/                           # Architecture diagrams & operating curves
+    └── installation_and_deployment.md     # Environment & external tool setup guide
 ```
 
 ---
 
 ## Installation & External Assets
 
-Because GrandQC, the tumour segmentation model, and our PyTorch 2.x cascade require incompatible PyTorch/timm versions, we use **three isolated Conda environments** (`TLS`, `grandqc`, `tumour`). See [docs/installation_and_deployment.md](docs/installation_and_deployment.md) for complete setup instructions.
+This pipeline uses three Conda environments (`TLS`, `grandqc`, `tumour`). See [docs/installation_and_deployment.md](docs/installation_and_deployment.md) for setup instructions.
 
 ### 1. Install Core `TLS` Environment
 
@@ -72,21 +59,14 @@ conda activate TLS
 pip install -r envs/requirements-tls.txt
 ```
 
-### 2. Download Released Stage-1 & Stage-2 Weights
+### 2. Model Weights
 
-Model checkpoints are hosted on **GitHub Releases** (not tracked in Git):
+Pretrained weights will be released on Zenodo (DOI and download link to be added). After downloading, place them under `weights/`:
 
-```bash
-# Replace OWNER/ICC-TLS-Cascade and tag if using a fork or newer release
-REPO="PhenoixYANG/ICC-TLS-Cascade" TAG="v1.0.0" bash scripts/download_weights.sh weights
-```
+- `weights/stage1_mpp1_best_model.pth`
+- `weights/stage2_deploy/{deployment_manifest.json, fold_0..3/best_model.pth}`
 
-This downloads and verifies (`SHA256SUMS.txt`):
-
-- `weights/stage1_mpp1_best_model.pth` (~34 MB, inference-only `state_dict`)
-- `weights/stage2_deploy/{deployment_manifest.json, fold_0..3/best_model.pth}` (~24 MB)
-
-### 3. Obtain External Third-Party Weights (Not Redistributed)
+### 3. Third-Party Weights
 
 - **Virchow2**: Request access at [paige-ai/Virchow2](https://huggingface.co/paige-ai/Virchow2) and download `pytorch_model.bin`.
 - **GrandQC**: Clone [cpath-ukk/grandqc](https://github.com/cpath-ukk/grandqc) and install into the `grandqc` environment.
@@ -112,7 +92,7 @@ python -m src.inference.run_pipeline \
     --gpu 0
 ```
 
-3. Run cascade-only inference from precomputed `.pt` feature packs (skipping Steps 1–3):
+3. Run Stage-1/2 TLS detection and grading from precomputed features:
 
 ```bash
 python -m src.inference.run_pipeline \
@@ -124,7 +104,7 @@ python -m src.inference.run_pipeline \
     --gpu 0
 ```
 
-4. Apply the WSI-level TLS presence rule (`n_regions > 1` or `n_tls3_regions >= 1`):
+4. Apply WSI-level TLS classification:
 
 ```bash
 python -m src.inference.apply_wsi_threshold \

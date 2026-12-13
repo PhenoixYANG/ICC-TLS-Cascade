@@ -2,22 +2,10 @@
 # coding: utf-8
 
 """
-Virchow2 Stage-2 v5：嵌套 WSI 分组交叉验证
-============================================================
+Stage-2 nested WSI-grouped cross-validation (outer K-fold x inner K-fold).
 
-外层 K 折：
-    只用于最终泛化评估，外层 test WSI 不参与早停、选 epoch 或选阈值。
-
-内层 K 折：
-    在外层 train WSI 内训练多个模型。
-    每个内层 validation fold 用于早停、checkpoint 选择和 F2 阈值校准。
-
-最终：
-    每个外层 test fold 由该外层的多个内层模型集成预测。
-    拼接所有外层 test 预测，得到无模型选择偏差的 nested OOF 指标。
-
-默认池化 packed_split.json 中原始 train/val/test 的全部 WSI。此时不再保留
-单独的固定 test；每张 WSI 都只在某一个外层 test fold 中被评估一次。
+Outer folds are held out strictly for final evaluation; inner validation folds are used
+for early stopping, checkpoint selection, and per-fold threshold calibration.
 """
 
 import argparse

@@ -1,21 +1,15 @@
-# 兼容子目录运行的 path 修正
 import sys
 from pathlib import Path
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
 
 
-#!/usr/bin/env python
-# coding: utf-8
-
 """
-Virchow2 预计算特征二分类训练脚本（TLS vs non-TLS）
-====================================================
-基于 train_model_virchow_precomputed_with_ratio.py 修改，仅保留二分类。
+Stage-1 binary TLS detection and patch-level tls_ratio regression training script.
 
-标签映射：
-    原始 0 → 0 (non-TLS)
-    原始 1,2,3 → 1 (TLS)
+Label mapping:
+    raw 0     -> 0 (non-TLS)
+    raw 1,2,3 -> 1 (TLS)
 """
 
 import os
@@ -70,9 +64,9 @@ CONFIGS = [
         'loss_delta': 5,
         'label_mode': 'hard',  # 'hard'=硬标签 CE；'soft'=按 tls_ratio 生成软标签的 CE
         'soft_ratio_ref': 0.05,  # 软标签参考值：p_pos = clip(tls_ratio / ref, 0, 1)
-        'proj_dim': 0,  # >0 时入口把 2560 维投影到该维度（E3）；0=不投影
-        'gnn_mode': 'orig',  # 'orig'=原始 GNN；'selfloop_residual'=自环+残差（E2）
-        'jk_mode': 'lstm',  # 'lstm'=JK-LSTM；'mean'/'last'=无 LSTM 聚合（E3）
+        'proj_dim': 0,  # >0 时入口把 2560 维投影到该维度；0=不投影
+        'gnn_mode': 'orig',  # 'orig'=原始 GNN；'selfloop_residual'=自环+残差
+        'jk_mode': 'lstm',  # 'lstm'=JK-LSTM；'mean'/'last'=无 LSTM 聚合
         'select_metric': 'f4',  # 选模/早停指标：'f4'=硬预测 F4；'auroc'；'r1_at_r0'=R0>=0.95 下的 R1
         'scheduler_type': 'step',  # 'step'=StepLR；'cosine'=余弦退火；'none'=恒定 lr
         'cosine_tmax': 100,  # cosine 调度的 T_max（epoch）
@@ -301,7 +295,6 @@ class PatchClassifier(pl.LightningModule):
         self.predict_ratio = predict_ratio
         self.gnn_mode = gnn_mode
         self.jk_mode = jk_mode
-        # proj_dim>0 时先把 Virchow 2560 维特征投影到低维再做后续计算（E3）
         self.dim = proj_dim if proj_dim and proj_dim > 0 else dim
         dim = self.dim
         dim_head = dim // heads
@@ -326,7 +319,6 @@ class PatchClassifier(pl.LightningModule):
         self.layer3 = nn.ModuleList(
             [gs_block(dim, dim, policy, True) for i in range(depth3)]
         )
-        # E2: GNN 残差分支每层配一个 LayerNorm，稳定残差叠加
         if gnn_mode == 'selfloop_residual':
             self.layer3_norms = nn.ModuleList(
                 [nn.LayerNorm(dim) for _ in range(depth3)]
@@ -340,7 +332,7 @@ class PatchClassifier(pl.LightningModule):
                 SelectItem(0),
             )
         else:
-            self.jknet = None  # 'mean'/'last' 在 forward 中直接聚合，不建 LSTM
+            self.jknet = None
 
         self.class_head = nn.Sequential(
             nn.LayerNorm(dim),
@@ -357,7 +349,7 @@ class PatchClassifier(pl.LightningModule):
     def forward(self, features, positions, adj):
         B, N, D = features.shape
         x = features.reshape(B * N, D)
-        x = self.input_proj(x)  # E3 时 2560->proj_dim；否则 Identity
+        x = self.input_proj(x)
 
         g = x.unsqueeze(0)
 
@@ -368,7 +360,6 @@ class PatchClassifier(pl.LightningModule):
         layer2_input = g + ct
         g = self.layer2(layer2_input).squeeze(0)
 
-        # E2: 给邻接加自环，使 gs_block 的均值聚合保留 patch 自身特征
         if self.gnn_mode == 'selfloop_residual':
             eye = torch.eye(N, device=adj.device, dtype=adj.dtype)
             adj_gnn = adj.clone()
@@ -739,7 +730,6 @@ def train_model(model, loss_fn, optimizer, StepLR, dataloaders, num_epochs=350,
                         val_logger.info('Best model saved to {}'.format(best_path))
                     return model, checkpoint_dir
 
-        # 修复：原代码在此处误判 phase（恒为 'val'），调度器从未被调用，历史实验实际为恒定 lr
         if StepLR is not None:
             StepLR.step()
 
@@ -1105,8 +1095,7 @@ if __name__ == "__main__":
                         help='位置 embedding 表大小，0=使用 CONFIGS 中的 n_pos；'
                              '大坐标网格数据（如 mpp 0.5/1.0）需调大，建议不小于 max(coord)+1')
     parser.add_argument('--loss-delta', type=float, default=-1.0,
-                        help='tls_ratio 回归损失权重，-1=使用 CONFIGS 中的 loss_delta；'
-                             '0=完全去掉 ratio 辅助损失；6 月最佳模型实际值为 1')
+                        help='tls_ratio 回归损失权重，-1=使用 CONFIGS 中的 loss_delta；0=去掉 ratio 辅助损失')
     parser.add_argument('--depth2', type=int, default=0, help='Transformer 层数，0=用 CONFIGS')
     parser.add_argument('--depth3', type=int, default=0, help='GNN 层数，0=用 CONFIGS')
     parser.add_argument('--heads', type=int, default=0, help='注意力头数，0=用 CONFIGS')
@@ -1114,17 +1103,17 @@ if __name__ == "__main__":
     parser.add_argument('--run-name', type=str, default='',
                         help='覆盖 CONFIGS 中的 name，用于区分实验输出目录')
     parser.add_argument('--ratio-threshold', type=float, default=-1.0,
-                        help='训练集 tls_ratio 改标阈值，-1=使用 CONFIGS；0=不改标（训练/评估标签同定义）')
+                        help='训练集 tls_ratio 改标阈值，-1=使用 CONFIGS；0=不改标')
     parser.add_argument('--label-mode', type=str, default='', choices=['', 'hard', 'soft'],
-                        help='标签模式，空=使用 CONFIGS；soft=按 tls_ratio 生成软标签（自动关闭 ratio 改标）')
+                        help='标签模式，空=使用 CONFIGS；soft=按 tls_ratio 生成软标签')
     parser.add_argument('--soft-ratio-ref', type=float, default=-1.0,
                         help='软标签参考值 p_pos=clip(tls_ratio/ref,0,1)，-1=使用 CONFIGS')
     parser.add_argument('--proj-dim', type=int, default=-1,
-                        help='入口投影维度（E3），-1=使用 CONFIGS；0=不投影，512=投影到 512')
+                        help='入口投影维度，-1=使用 CONFIGS；0=不投影，512=投影到 512')
     parser.add_argument('--gnn-mode', type=str, default='', choices=['', 'orig', 'selfloop_residual'],
-                        help='GNN 模式，空=使用 CONFIGS；selfloop_residual=E2 自环+残差')
+                        help='GNN 模式，空=使用 CONFIGS；selfloop_residual=自环+残差')
     parser.add_argument('--jk-mode', type=str, default='', choices=['', 'lstm', 'mean', 'last'],
-                        help='JK 聚合模式，空=使用 CONFIGS；mean/last=E3 去 LSTM')
+                        help='JK 聚合模式，空=使用 CONFIGS；mean/last=无 LSTM 聚合')
     parser.add_argument('--select-metric', type=str, default='', choices=['', 'f4', 'auroc', 'r1_at_r0', 'auroc_r1'],
                         help='选模/早停指标，空=使用 CONFIGS；auroc_r1=0.5*AUROC+0.5*R1@R0')
     parser.add_argument('--lr', type=float, default=-1.0, help='学习率，-1=使用 CONFIGS')

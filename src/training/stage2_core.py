@@ -2,24 +2,10 @@
 # coding: utf-8
 
 """
-Virchow2 预计算特征 Stage-2 训练脚本（v4）
-============================================================
+Stage-2 region-level TLS maturity grading (TLS-1/2 -> 0, TLS-3 -> 1).
 
-目标：在小样本场景下获得更可信、更稳定的 WSI 泛化结果。
-
-相对 v2/v3 的主要改动：
-1. 只合并原始 train/val 做开发集；原始 test 全程隔离，最后仅做一次集成评估。
-2. 使用 StratifiedGroupKFold，group=sample_id，禁止同一 WSI 跨 train/val。
-3. 默认保留不含 TLS-3 的 WSI，补充真实 TLS-1/2 阴性域。
-4. 先把 Virchow2 2560 维特征投影到 256 维，再做轻量 Transformer + GNN。
-5. 去掉 2560 维双层 LSTM，显著降低参数量和过拟合风险。
-6. region 使用 top-k mean logit 聚合，并加入 patch 级 Focal Loss 辅助监督。
-7. 早停监控 PR-AUC；每折在验证集选择 F2 最优阈值，再应用到独立 test。
-8. 输出 OOF 预测、每折 test 预测和 test 集成结果，便于后续误差分析。
-
-标签映射：
-    原始 1/2 -> 0（TLS grade 1/2）
-    原始 3   -> 1（TLS grade 3）
+Core dataset, LightweightPatchClassifierStage2 model, CombinedRegionPatchLoss,
+WSI-grouped StratifiedGroupKFold training loop, and evaluation utilities.
 """
 
 import argparse
@@ -55,7 +41,6 @@ from torch.utils.data import DataLoader, WeightedRandomSampler
 from tqdm import tqdm
 
 
-# 兼容从 train/virchow 子目录直接运行。
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
 

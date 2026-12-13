@@ -1,22 +1,7 @@
 """
-WSI Patch 提取与标注流水线 —— v11
+Dual-resolution WSI patch tiling, artifact/foreground filtering, and annotation voting.
 
-v11 变更：
-  - 恢复 dual_sat 前景筛选（区块 4.5）
-  - 原因：GrandQC 只输出异常区域多边形，正常组织与切片空白在 QC 掩码中
-    均表现为像素值 0，ArtifactFilter 无法区分两者。
-    因此前景筛选（颜色/饱和度）仍须保留，承担「有没有组织」的判断；
-    ArtifactFilter 只负责「有组织但质量差」的判断。两者职责互补。
-  - 主循环过滤顺序：ArtifactFilter → ForegroundFilter → StainNormalizer → LabelVoter
-
-GrandQC 类别映射：
-  1: Normal Tissue   ← 有效组织（不写入 GeoJSON，QC 掩码中为 0）
-  2: Fold
-  3: Darkspot & Foreign Object
-  4: PenMarking
-  5: Edge & Air Bubble
-  6: OOF (Out of Focus)
-  7: Background      ← 切片空白（不写入 GeoJSON，QC 掩码中为 0）
+Pipeline stages: ArtifactFilter -> ForegroundFilter -> StainNormalizer -> LabelVoter.
 """
 
 import argparse
@@ -104,7 +89,6 @@ class Config:
     overlap:    int   = 1
 
     # ── 标注掩码（LabelVoter）────────────────────────────────────────────
-    # min_label_ratio: float = 0.10
     min_label_ratio: float = 0.001
 
     # ── 第一关：伪影过滤阈值（ArtifactFilter）────────────────────────────
@@ -942,7 +926,7 @@ def run_pipeline(cfg: Config) -> None:
 
 def parse_args() -> Config:
     p = argparse.ArgumentParser(
-        description="WSI Patch 提取流水线 v12",
+        description="WSI patch tiling and filtering pipeline",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
 
@@ -963,7 +947,6 @@ def parse_args() -> Config:
     p.add_argument("--target-mpp",       dest="target_mpp",       type=float, default=2.0)
     p.add_argument("--patch-size",       dest="patch_size",       type=int,   default=224)
     p.add_argument("--overlap",          dest="overlap",          type=int,   default=1)
-    # p.add_argument("--min-label-ratio",  dest="min_label_ratio",  type=float, default=0.10)
     p.add_argument("--min-label-ratio",  dest="min_label_ratio",  type=float, default=0.001)
 
     # ── 前景筛选（dual_sat）──────────────────────────────────────────────

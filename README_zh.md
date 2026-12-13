@@ -8,20 +8,13 @@
 
 ## 项目简介
 
-`ICC-TLS-Cascade` 是一套由粗到细的双分辨率数字病理计算管线，面向 H&E 染色全切片扫描图（支持 `.svs`、`.mrxs`、`.ndpi`），端到端完成：
-1. **GrandQC 组织与伪影质控**；
-2. **双分辨率网格切块**（`1.0 µm/px` 与 `0.5 µm/px`，`224 × 224 px`）与 **Virchow2 冻结特征提取**（`2560` 维）；
-3. **第一阶段全片 TLS 定位与成区**（`1.0 µm/px`，Transformer + GraphSAGE 双头预测概率与面积占比，经 `5×5` 孤立过滤与核-扩展形成候选区域）；
-4. **第二阶段高倍成熟度分级**（`0.5 µm/px`，4 折轻量图模型各自按验证集 `特异性 ≥ 0.92` 冻结阈值投票，`≥ 2/4` 票判为成熟 **TLS-3**）；
-5. **肿瘤掩膜融合与瘤内/瘤外归属**（`tumour_fraction ≥ 0.5` 为瘤内）及 **QuPath 兼容的 level-0 GeoJSON 轮廓导出**。
-
-完整算法细节、数值样例与第二阶段策略 B 阈值选取依据请见：[方法架构与流程说明](docs/methodology_zh.md)。
+`ICC-TLS-Cascade` 提供 H&E 全切片图像（`.svs`、`.mrxs`、`.ndpi`）上两阶段三级淋巴结构（TLS）自动检测、成熟度分级（TLS-1/2 vs TLS-3）、瘤内/瘤外空间归属及 QuPath 兼容 GeoJSON 导出的训练与端到端推理代码。
 
 ---
 
 ## 安装与权重准备
 
-由于 GrandQC、外部肿瘤分割模型与本管线主环境依赖不同的 PyTorch / timm 版本，建议使用三个独立 Conda 环境（`TLS`、`grandqc`、`tumour`），详细步骤见 [docs/installation_and_deployment.md](docs/installation_and_deployment.md)。
+本项目使用三个独立 Conda 环境（`TLS`、`grandqc`、`tumour`），完整配置步骤见 [docs/installation_and_deployment.md](docs/installation_and_deployment.md)。
 
 ### 1. 创建主环境（`TLS`）
 
@@ -31,17 +24,13 @@ conda activate TLS
 pip install -r envs/requirements-tls.txt
 ```
 
-### 2. 下载本仓库发布的冻结权重（GitHub Releases）
+### 2. 模型权重
 
-```bash
-REPO="PhenoixYANG/ICC-TLS-Cascade" TAG="v1.0.0" bash scripts/download_weights.sh weights
-```
+模型权重将通过 Zenodo 发布（DOI 与下载方式待补充）。下载后按如下结构放置于 `weights/` 目录：
+- `weights/stage1_mpp1_best_model.pth`
+- `weights/stage2_deploy/{deployment_manifest.json, fold_0..3/best_model.pth}`
 
-包含并自动核验 SHA-256：
-- `weights/stage1_mpp1_best_model.pth`（约 34 MB，仅含推理权重）
-- `weights/stage2_deploy/{deployment_manifest.json, fold_0..3/best_model.pth}`（约 24 MB）
-
-### 3. 自行获取第三方上游权重（本仓库不二次分发）
+### 3. 第三方权重获取
 
 - **Virchow2**：前往 Hugging Face [paige-ai/Virchow2](https://huggingface.co/paige-ai/Virchow2) 申请授权并下载 `pytorch_model.bin`。
 - **GrandQC**：克隆 [cpath-ukk/grandqc](https://github.com/cpath-ukk/grandqc) 并按 `envs/requirements-grandqc.txt` 安装独立环境。
@@ -68,7 +57,7 @@ python -m src.inference.run_pipeline \
     --gpu 0
 ```
 
-### 3. 使用已打包特征跳过前端（仅跑级联与合并）
+### 3. 基于预提取特征的 TLS 识别与分级推理
 
 ```bash
 python -m src.inference.run_pipeline \
@@ -80,7 +69,7 @@ python -m src.inference.run_pipeline \
     --gpu 0
 ```
 
-### 4. 应用切片级有无 TLS 门槛判定（候选区 `> 1` 或含任一 TLS-3）
+### 4. 切片级判定应用
 
 ```bash
 python -m src.inference.apply_wsi_threshold \

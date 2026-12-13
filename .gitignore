@@ -14,7 +14,7 @@ work/
 logs/
 *.log
 
-# Model weights & large binaries (hosted via GitHub Releases / external upstreams)
+# Model weights & large binaries (hosted externally, e.g., Zenodo / upstream sources)
 weights/
 *.pt
 *.pth

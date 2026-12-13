@@ -2,25 +2,16 @@
 # coding: utf-8
 
 """
-Virchow2 特征打包脚本
-=====================
-基于 data_pack.py 修改，在打包时直接提取 Virchow2 特征。
+Virchow2 patch feature extraction and spatial graph packing script.
 
-与原版 data_pack.py 的区别：
-    - 不再保存原始 patch 图像 [N, 3, H, W]
-    - 保存 Virchow2 预计算特征 [N, virchow_dim]
-    - 每个 sample 内部用 chunk 切分，防止单张 WSI patch 过多导致 OOM
-
-输出 .pt 结构（兼容 train_model_virchow_precomputed.py）：
+Output `.pt` dictionary keys:
     - features:   [N, virchow_dim]
     - positions:  [N, 2]   (coord_x, coord_y)
     - centers:    [N, 2]   (image_x, image_y)
     - labels:     [N]
+    - tls_ratio:  [N]
     - adj:        [N, N]
     - sample_id:  str
-
-前置依赖：
-    pip install 'timm>=0.9.11' torch torchvision pillow numpy pandas tqdm
 """
 
 import os
@@ -89,7 +80,7 @@ def read_patch_for_virchow(patch_path):
     return tensor
 
 
-# ========================= 邻接矩阵（与原版一致）=========================
+# ========================= 邻接矩阵 =========================
 
 def calcADJ(coord, k=8, distanceType='euclidean', pruneTag='Grid'):
     spatialMatrix = coord
@@ -164,10 +155,8 @@ def pack_one_sample_virchow(sample, out_dir, model, device,
         patch_tensors = list(ex.map(read_patch_for_virchow, patch_paths))
     patches = torch.stack(patch_tensors, dim=0)  # [N, 3, 224, 224]
 
-    # ---- 计算邻接矩阵 ----
     adj = calcADJ(coord, neighs, pruneTag=prune)
 
-    # ---- 过滤孤立节点（与原版一致）----
     num_neigh = adj.sum(1, keepdim=True)
     keep = num_neigh.nonzero()[:, 0]
 

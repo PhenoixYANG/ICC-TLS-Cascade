@@ -6,7 +6,7 @@ This repository interoperates with the following open-source projects and pretra
 
 - **Source**: [paige-ai/Virchow2](https://huggingface.co/paige-ai/Virchow2) on Hugging Face
 - **License**: CC-BY-NC-ND 4.0 (Paige / Microsoft; requires user access approval on Hugging Face)
-- **Notice**: Virchow2 weights are **not** redistributed in this repository or its Releases. Users must request access and download `pytorch_model.bin` directly from Hugging Face.
+- **Notice**: Virchow2 weights are **not** redistributed in this repository. Users must request access and download `pytorch_model.bin` directly from Hugging Face.
 
 ## 2. GrandQC (External Tissue & Artifact QC Tool — Not Redistributed)
 

@@ -1,3 +1,5 @@
+"""Transformer (Pre-LN) and GraphSAGE building blocks."""
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -13,10 +15,10 @@ from torch.autograd.variable import *
 from einops import rearrange, repeat
 from einops.layers.torch import Rearrange
 
+
 class convmixer_block(nn.Module):
     def __init__(self,dim,kernel_size):
         super().__init__()
-        #convDepwise
         self.dw=nn.Sequential(
                 nn.Conv2d(dim, dim, kernel_size, groups=dim, padding="same"),
                 nn.BatchNorm2d(dim),
@@ -25,16 +27,13 @@ class convmixer_block(nn.Module):
                 nn.BatchNorm2d(dim),
                 nn.GELU(),
         )
-        #convPointwise
         self.pw=nn.Sequential(
             nn.Conv2d(dim, dim, kernel_size=1),
             nn.GELU(),
             nn.BatchNorm2d(dim),
         )
     def forward(self,x):
-        #el = BN(s{convDepwise(el-1)})+el-1
-        x=self.dw(x)+x 
-        #el+1 = BN(s{convPointwise(el)})
+        x=self.dw(x)+x
         x=self.pw(x)
         return x
 
@@ -51,12 +50,13 @@ class attn_block(nn.Module):
 
 
 class PreNorm(nn.Module):
-    def __init__(self,dim,fn): # fn represents a function, in this case is the following Attention func
+    def __init__(self,dim,fn):
         super().__init__()
-        self.norm = nn.LayerNorm(dim) # normalization 1024 dimension
+        self.norm = nn.LayerNorm(dim)
         self.fn = fn
-    def forward(self,x,**kwargs): # kwargs: parameters in fn
-        return self.fn(self.norm(x), **kwargs) #first norm, then fn
+    def forward(self,x,**kwargs):
+        return self.fn(self.norm(x), **kwargs)
+
 
 class FeedForward(nn.Module):
     def __init__(self,dim,hidden_dim,dropout=0.):
@@ -70,35 +70,30 @@ class FeedForward(nn.Module):
         )
     def forward(self,x):
         return self.net(x)
-        
+
 
 class Attention(nn.Module):
     def __init__(self,dim = 1024, heads = 16, dim_head = 64, dropout = 0.):
         super().__init__()
-        inner_dim = int(dim_head * heads) # 64*16=1024
+        inner_dim = int(dim_head * heads)
         project_out = not(heads==1 and dim_head == dim)
 
-        self.heads = heads              # 16
-        self.scale = dim_head ** -0.5   # 0.125
+        self.heads = heads
+        self.scale = dim_head ** -0.5
 
-        # create a function called attend, its core function is Softmax, when dim=-1 the same as dim=2, sum a matrix in row
         self.attend = nn.Softmax(dim=-1)
-        # convert MLP result 1024 features to q,k,v (1024 * 3)for multihead
         self.to_qkv=nn.Linear(dim,inner_dim * 3, bias=False)
 
         self.to_out = nn.Sequential(
             nn.Linear(inner_dim,dim),
             nn.Dropout(dropout)
-        ) if project_out else nn.Identity() # create a net doing nothing used as the input layer for nn
+        ) if project_out else nn.Identity()
 
     def forward(self,x):
-        b,n,_,h = *x.shape,self.heads # b = batch_size, n = n_patches, _=1024, h=heads
-
-        
-        qkv = self.to_qkv(x).chunk(3,dim=-1) # seperate 1024D features to q,k,v[1,npatches,3072],chunk(dim=-1) means list[3*[1,npatches,3072/3]]
+        b,n,_,h = *x.shape,self.heads
+        qkv = self.to_qkv(x).chunk(3,dim=-1)
         q,k,v = map(lambda t: rearrange(t, 'b n (h d) -> b h n d',h = h),qkv)
         dots = torch.einsum('b h i d, b h j d -> b h i j', q,k)*self.scale
-        # softmax
         attn = self.attend(dots)
         out = torch.einsum('b h i j, b h j d -> b h i d', attn, v)
         out = rearrange(out, 'b h n d -> b n (h d)')
@@ -112,15 +107,13 @@ class gs_block(nn.Module):
         super().__init__()
         self.gcn = gcn
         self.policy=policy
-        self.embed_dim = embed_dim #1024
-        self.feat_dim = feature_dim #1024
+        self.embed_dim = embed_dim
+        self.feat_dim = feature_dim
 
-        # create a trianable tensor, passing from layers
         self.weight = nn.Parameter(torch.FloatTensor(
             self.embed_dim,
             self.feat_dim if self.gcn else 2 * self.feat_dim
         ))
-        # create an initial weight matrix, with same sd when passing layers, suitable for forward and back ward
         torch.nn.init.xavier_uniform_(self.weight)
 
     def forward(self,x,Adj):
@@ -130,21 +123,21 @@ class gs_block(nn.Module):
         else:
             combind = neigh_feats
 
-        combind = F.relu(self.weight.mm(combind.T)).T 
+        combind = F.relu(self.weight.mm(combind.T)).T
         combind = F.normalize(combind,2,1)
         return combind
 
     def aggregate(self,x,Adj):
-        adj = Variable(Adj).to(Adj.device) #conver tensor to variable type value which could be studied
+        adj = Variable(Adj).to(Adj.device)
 
         if not self.gcn:
             n=len(adj)
             adj = adj-torch.eye(n).to(adj.device)
 
         if self.policy == 'mean':
-            num_neigh = adj.sum(1,keepdim = True) #sum in row
-            mask = adj.div(num_neigh)             #average of each row
-            to_feats = mask.squeeze(0).mm(x)      #mask * layer2 output
+            num_neigh = adj.sum(1,keepdim = True)
+            mask = adj.div(num_neigh)
+            to_feats = mask.squeeze(0).mm(x)
         elif self.policy == 'max':
             indexs = [i.nonzero() for i in adj == 1]
             to_feats = []

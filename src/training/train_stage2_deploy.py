@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 # coding: utf-8
-"""Stage-2 最终部署模型：全部 1,935 个区域上做单层切片分组 4 折。
-每折模型在其留出折（自身验证集）上按"特异度 ≥0.92 时召回最大"选定阈值并冻结；
-部署规则 = 4 个模型逐个按各自阈值二值化后多数投票（≥2/4 判 TLS-3），
-即稿件策略 B 的部署形态（无外层折）。配置与 v5 nested 定稿逐项一致。
-产物：runs/<name>_<ts>_final_deploy_224_05/fold_{0..3}/best_model.pth + deployment_manifest.json。
+"""Stage-2 final deployment training (4-fold WSI-grouped cross-validation).
+
+Trains 4 models on all regions with WSI-grouped 4-fold splits, freezes each fold's
+decision threshold on its own validation fold (maximum recall subject to specificity >= 0.92),
+and writes `fold_{0..3}/best_model.pth` plus `deployment_manifest.json`.
 """
 import argparse
 import json
@@ -24,7 +24,7 @@ from src.training import train_stage2_nested as v5  # noqa: E402
 
 
 def spec92_thr(y, s):
-    """与 scripts/eval_stage2_decision_strategies.py 完全一致的选阈值规则。"""
+    """Select the score threshold maximizing recall subject to specificity >= 0.92."""
     best_rec, best_thr = -1.0, 0.5
     for t in np.unique(np.concatenate([[0.0], s, [1.0001]])):
         p = (s >= t).astype(int)

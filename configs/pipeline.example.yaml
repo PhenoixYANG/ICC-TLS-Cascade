@@ -14,6 +14,6 @@ virchow_ckpt: "/path/to/Virchow2/pytorch_model.bin"
 tumour_repo: "/path/to/automatic-tumour-segmentation-in-WSIs"
 tumour_weights: "/path/to/tumour_weights/primary-model-500000.tar"
 
-# ICC-TLS-Cascade released checkpoints (downloaded via scripts/download_weights.sh)
+# ICC-TLS-Cascade pretrained checkpoints (place downloaded weights under weights/)
 stage1_ckpt: "weights/stage1_mpp1_best_model.pth"
 stage2_dir: "weights/stage2_deploy"
